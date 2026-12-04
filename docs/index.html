@@ -55,6 +55,11 @@
   .summary li { margin: 6px 0; }
   .summary .head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
   .copy { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 8px; padding: 4px 10px; cursor: pointer; font: inherit; font-size: 12px; }
+  .choice { border: 2px solid var(--accent); border-radius: 10px; padding: 10px 12px; margin-top: 16px; }
+  .choice select { width: 100%; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); font: inherit; }
+  .chip.chosen { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
+  .grp { font-size: 12px; color: var(--muted); margin-inline-end: 2px; align-self: center; }
+  tr.chosen td { background: color-mix(in srgb, var(--accent) 12%, transparent); font-weight: 600; }
   .kpi { background: var(--bg); border-radius: 10px; padding: 12px 14px; }
   .kpi b { display: block; font-size: 20px; margin-top: 2px; }
   .kpi span { font-size: 12px; color: var(--muted); }
@@ -116,6 +121,11 @@
         <div><label data-t="fixedShort"></label><input type="number" id="wFixed" value="50" min="0" max="100" step="5"></div>
       </div>
       <div class="mixsum" id="mixSum"></div>
+    </div>
+    <div class="choice">
+      <label style="margin-top:0" data-t="choiceLbl"></label>
+      <select id="choice"></select>
+      <div class="hint" data-t="choiceHint"></div>
     </div>
   </section>
 
@@ -185,7 +195,17 @@ const T = {
     sShare: "<b>{a}</b> is the cheapest in {p}% of the 2,000 scenarios.",
     sBE: "The fixed track ({f}%) beats the CPI-linked one ({l}%) only if inflation averages above <b>{b}%</b> a year. The scenarios' median is {m}%.",
     sMix: "Your mix ({mp}% Prime, {ml}% linked, {mf}% fixed): {c} ₪ on average, {w} ₪ in the worst 5%.",
-    sumNote: "Under the model's assumptions. This is an analysis, not financial advice."
+    sumNote: "Under the model's assumptions. This is an analysis, not financial advice.",
+    choiceLbl: "The track I chose", choiceNone: "— not chosen yet —",
+    choiceHint: "The tracks above are the options you compare. Pick the one you finally chose to see how it differs from the rest.",
+    gCompared: "Options compared:", gChosen: "Chosen:",
+    cHead: "You chose <b>{c}</b>: {e} ₪ on average, {w} ₪ in the worst 5% of scenarios.",
+    cIsCheap: "It is the cheapest option on average.",
+    cVsCheap: "It costs <b>{d} ₪ more</b> on average than the cheapest option ({a}).",
+    cIsSafe: "It is also the safest option in a bad scenario.",
+    cSafeGain: "In exchange it is the safest: in the worst 5% it costs {g} ₪ less than {a}.",
+    cVsSafe: "In the worst 5% it costs <b>{d} ₪ more</b> than the safest option ({s}).",
+    cBeats: "It is cheaper than {o} in <b>{p}%</b> of the scenarios."
   },
   he: {
     title: "מחשבון תרחישים להלוואה",
@@ -220,7 +240,17 @@ const T = {
     sShare: "המסלול <b>{a}</b> הוא הזול ביותר ב-{p}% מ-2,000 התרחישים.",
     sBE: "המסלול הקבוע ({f}%) מנצח את הצמוד ({l}%) רק אם האינפלציה הממוצעת תהיה מעל <b>{b}%</b> בשנה. החציון בתרחישים הוא {m}%.",
     sMix: "התמהיל שלך ({mp}% פריים, {ml}% צמודה, {mf}% קבועה): {c} ₪ בממוצע, {w} ₪ ב-5% הגרועים.",
-    sumNote: "בהנחות של המודל. זהו ניתוח, לא ייעוץ פיננסי."
+    sumNote: "בהנחות של המודל. זהו ניתוח, לא ייעוץ פיננסי.",
+    choiceLbl: "המסלול שבחרתי", choiceNone: "— עוד לא נבחר —",
+    choiceHint: "המסלולים למעלה הם האופציות שמשווים. בחר את המסלול שבחרת בסוף, ותראה במה הוא שונה מהשאר.",
+    gCompared: "האופציות שנבדקו:", gChosen: "הבחירה:",
+    cHead: "בחרת <b>{c}</b>: {e} ₪ בממוצע, {w} ₪ ב-5% התרחישים הגרועים.",
+    cIsCheap: "זו האופציה הזולה ביותר בממוצע.",
+    cVsCheap: "היא עולה <b>{d} ₪ יותר</b> בממוצע מהאופציה הזולה ביותר ({a}).",
+    cIsSafe: "היא גם האופציה הבטוחה ביותר בתרחיש רע.",
+    cSafeGain: "בתמורה היא הבטוחה ביותר: ב-5% הגרועים היא עולה {g} ₪ פחות מ{a}.",
+    cVsSafe: "ב-5% הגרועים היא עולה <b>{d} ₪ יותר</b> מהאופציה הבטוחה ביותר ({s}).",
+    cBeats: "היא זולה יותר מ{o} ב-<b>{p}%</b> מהתרחישים."
   }
 };
 // language: ?lang=he in the link, otherwise Hebrew for Hebrew browsers, else English
@@ -376,11 +406,39 @@ function render() {
   $("kpis").innerHTML = k;
 
   // ---- summary box
-  const chips = [`${tr("pAmount")}: ${fmt(p.L)} ₪`, `${tr("pTerm")}: ${p.n} ${tr("months")}`,
-                 `${tr("pMeasure")}: ${tr(measure)}`, ...tracks.map(t => names[t])];
-  $("sumParams").innerHTML = chips.map(c => `<span class="chip">${c}</span>`).join("");
+  // the track finally chosen (one of the compared options)
+  const sel = $("choice"), prev = sel.value;
+  sel.innerHTML = `<option value="">${tr("choiceNone")}</option>` +
+    tracks.map(t => `<option value="${t}">${names[t]}</option>`).join("");
+  sel.value = tracks.includes(prev) ? prev : "";
+  const chosen = sel.value;
+  [...$("tbl").rows].forEach((r, i) => { if (i > 0) r.classList.toggle("chosen", tracks[i - 1] === chosen); });
+
+  const chip = (c, cls = "") => `<span class="chip ${cls}">${c}</span>`;
+  $("sumParams").innerHTML =
+    chip(`${tr("pAmount")}: ${fmt(p.L)} ₪`) + chip(`${tr("pTerm")}: ${p.n} ${tr("months")}`) + chip(`${tr("pMeasure")}: ${tr(measure)}`) +
+    `<span class="grp">${tr("gCompared")}</span>` + tracks.map(t => chip(names[t])).join("") +
+    (chosen ? `<span class="grp">${tr("gChosen")}</span>` + chip("★ " + names[chosen], "chosen") : "");
   const lines = [];
-  // compare the single tracks with each other; the mix gets its own line below
+  if (chosen) {
+    const others = tracks.filter(t => t !== chosen);
+    const c = st[chosen];
+    lines.push(tr("cHead", { c: names[chosen], e: fmt(c.mean), w: fmt(c.cvar) }));
+    if (others.length) {
+      const cheapest = tracks.reduce((x, y) => st[x].mean <= st[y].mean ? x : y);
+      const safest = tracks.reduce((x, y) => st[x].cvar <= st[y].cvar ? x : y);
+      if (cheapest === chosen) lines.push(tr("cIsCheap"));
+      else lines.push(tr("cVsCheap", { d: fmt(c.mean - st[cheapest].mean), a: names[cheapest] }));
+      if (safest === chosen) lines.push(cheapest === chosen ? tr("cIsSafe")
+        : tr("cSafeGain", { g: fmt(st[cheapest].cvar - c.cvar), a: names[cheapest] }));
+      else lines.push(tr("cVsSafe", { d: fmt(c.cvar - st[safest].cvar), s: names[safest] }));
+      for (const o of others) {
+        let wins = 0; for (let i = 0; i < S.n_paths; i++) if (sims[chosen].cost[i] < sims[o].cost[i]) wins++;
+        lines.push(tr("cBeats", { o: names[o], p: pct(100 * wins / S.n_paths, 0) }));
+      }
+    }
+  } else {
+  // no choice yet: compare the single tracks with each other; the mix gets its own line below
   const cand = singles.length ? singles : tracks;
   if (cand.length) {
     const byMean = [...cand].sort((a, b) => st[a].mean - st[b].mean);
@@ -397,9 +455,10 @@ function render() {
     lines.push(tr("sBE", { f: p.fixed, l: p.linked, b: pct(be, 2), m: pct(quant(sa, .5), 2) }));
   if (sims.mix) lines.push(tr("sMix", { mp: Math.round(w.prime * 100), ml: Math.round(w.linked * 100), mf: Math.round(w.fixed * 100),
                                          c: fmt(st.mix.mean), w: fmt(st.mix.cvar) }));
+  }
   $("sumText").innerHTML = lines.map(l => `<li>${l}</li>`).join("");
 
-  drawRange(tracks, st, names);
+  drawRange(tracks, st, names, chosen);
   drawPay(tracks, sims, p.n, names);
 }
 
@@ -409,7 +468,7 @@ function axisTicks(lo, hi, count) {
   const out = []; for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) out.push(v); return out;
 }
 
-function drawRange(tracks, st, names) {
+function drawRange(tracks, st, names, chosen = "") {
   const svg = $("range"), W = svg.clientWidth || 700, rowH = 34, top = 10, left = 175, right = 20;
   const H = top + rowH * tracks.length + 30; svg.setAttribute("height", H);
   if (!tracks.length) { svg.innerHTML = ""; return; }
@@ -422,7 +481,7 @@ function drawRange(tracks, st, names) {
     const y = top + rowH * i + rowH / 2, s = st[t], c = COL[t];
     // Hebrew labels: rtl text whose start (right edge) sits next to the bars
     const anchor = lang === "he" ? `text-anchor="start" direction="rtl"` : `text-anchor="end"`;
-    g += `<text x="${left - 8}" y="${y + 4}" ${anchor} style="fill:var(--ink)">${names[t]}</text>
+    g += `<text x="${left - 8}" y="${y + 4}" ${anchor} style="fill:var(--ink);font-weight:${t === chosen ? 700 : 400}">${t === chosen ? "★ " : ""}${names[t]}</text>
       <line x1="${X(s.p05)}" x2="${X(s.p95)}" y1="${y}" y2="${y}" stroke="${c}" stroke-width="2"/>
       <rect x="${X(s.p25)}" y="${y - 8}" width="${Math.max(X(s.p75) - X(s.p25), 2)}" height="16" rx="3" fill="${c}" opacity="0.85"/>
       <line x1="${X(s.p50)}" x2="${X(s.p50)}" y1="${y - 11}" y2="${y + 11}" stroke="var(--ink)" stroke-width="2"/>`;
@@ -481,7 +540,7 @@ $("lang").onclick = () => { lang = lang === "en" ? "he" : "en";
   history.replaceState(null, "", "?lang=" + lang); applyLang(); };
 $("measure").onclick = e => { const v = e.target.dataset.v; if (!v) return; measure = v;
   [...$("measure").children].forEach(b => b.classList.toggle("on", b.dataset.v === v)); render(); };
-document.querySelectorAll("#inputs input").forEach(i => i.addEventListener("input", render));
+document.querySelectorAll("#inputs input, #choice").forEach(i => i.addEventListener("input", render));
 window.addEventListener("resize", render);
 
 $("foot").textContent = T[lang].loading;
