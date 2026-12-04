@@ -1,86 +1,96 @@
 # Fixed vs. CPI-linked vs. Prime: which loan is cheaper?
 
-**English summary.** Israeli banks offer loans in several tracks (Prime-based variable, CPI-linked
-fixed, fixed non-linked) whose costs depend on future inflation and Bank of Israel rates. This
-project compares them for a real offer's structure (75,000 ₪, 7 years). It uses break-even
-analysis, five statistical inflation models plus a Quantile LSTM in a rolling out-of-sample
-contest, a 10,000-path Monte Carlo of inflation *and* policy rates, and a mean-CVaR linear program
-for the optimal loan mix. Main notebook: [`notebooks/loan_inflation_analysis.ipynb`](notebooks/loan_inflation_analysis.ipynb).
+> **Key result:** in 10,000 simulated 7-year futures, a 0.2% CPI-linked loan was cheaper (in real
+> terms) than Prime − 0.5 in **86%** of them. A fixed-rate loan must be priced below **2.3%** to win
+> even half the time. In a rolling out-of-sample test (2015–2026), a simple **ARIMA beat a Quantile
+> LSTM** at forecasting Israeli inflation.
 
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/Eli39603/loan-inflation-project/blob/main/notebooks/loan_inflation_analysis.ipynb)
+&nbsp; 🇮🇱 [Hebrew version](README.he.md)
 
----
+## The problem
 
-## השאלה
+When an Israeli bank offers a loan, it usually offers several tracks whose costs depend on things
+nobody knows in advance: future **inflation** (CPI-linked track) and future **Bank of Israel rates**
+(Prime track). Comparing them by eye is close to impossible. This project turns the comparison into
+numbers.
 
-כשהולכים לבנק לקחת הלוואה, מציעים כמה מסלולים, וקשה מאוד להשוות ביניהם, כי העלות תלויה
-בדברים שאף אחד לא יודע מראש: כמה יעלה המדד, ומה תהיה ריבית בנק ישראל.
-הפרויקט הופך את ההשוואה הזו למספרים.
+**The loan:** 75,000 ₪ over 7 years (84 monthly payments), Spitzer (annuity) amortisation.
+The structure comes from a real offer by an Israeli bank.
 
-**ההלוואה** (המבנה לקוח מהצעה אמיתית של בנק ישראלי, עם הריביות של דצמבר 2026): 75,000 ₪ ל-7 שנים בשיטת שפיצר.
-
-| מסלול | ריבית | מה לא ידוע מראש |
+| Track | Rate | Unknown in advance |
 |---|---|---|
-| פריים + 0 | משתנה (היום 4.75%) | ריבית בנק ישראל |
-| פריים − 0.5 | משתנה (היום 4.25%) | ריבית בנק ישראל |
-| קבוע צמוד מדד | 0.2% ריאלית | המדד |
-| קבוע לא צמוד | משתנה הבדיקה: מאיזו ריבית הוא משתלם? | – |
+| Prime + 0 | variable (today 4.75%) | BoI rate |
+| Prime − 0.5 | variable (today 4.25%) | BoI rate |
+| Fixed, CPI-linked | 0.2% real | CPI |
+| Fixed, non-linked | **test variable**: from which rate is it worth it? | – |
 
-## השיטה
+> ⚠️ **The CPI-linked rate (0.2% real) comes from an offer made about two years ago.** Prime rates
+> were updated to December 2026. Since the conclusions depend heavily on this number, the notebook
+> also reports the real rate at which the CPI-linked track loses its edge (≈ 1.6%).
 
-| שלב | מה עשינו |
+## Method
+
+| Step | What was done |
 |---|---|
-| 1. נתונים | מדד המחירים לצרכן (API של הלמ"ס) וריבית בנק ישראל (API של בנק ישראל), 1994–2026 |
-| 2. אינפלציית איזון | האינפלציה שבה שני מסלולים עולים בדיוק אותו דבר |
-| 3. מודלים סטטיסטיים | ARIMA, AR-GARCH, Regime-Switching (המילטון), VAR, וכלל ריבית שמחבר בין הריבית לאינפלציה |
-| 4. רשת נוירונים | Quantile LSTM (PyTorch) ומבחן הוגן: חיזוי מתגלגל על 2015–2026, בלי לראות את העתיד |
-| 5. מונטה קרלו | 10,000 עתידים של אינפלציה וריבית יחד, ומחיר כל מסלול בכל אחד מהם |
-| 6. אופטימיזציה | התמהיל הזול ביותר לכל רמת סיכון (CVaR), שנפתר כבעיית תכנון ליניארי |
+| 1. Data | Israeli CPI (Central Bureau of Statistics API) and BoI policy rate (Bank of Israel API), 1994–2026 |
+| 2. Break-even | The constant inflation at which two tracks cost the same |
+| 3. Statistical models | ARIMA, AR-GARCH, Markov Regime-Switching (Hamilton), VAR, plus a policy rule linking the rate to inflation |
+| 4. Deep learning | Quantile LSTM (PyTorch, pinball loss) and a rolling out-of-sample contest on 2015–2026 |
+| 5. Monte Carlo | 10,000 joint paths of inflation **and** BoI rate, with every track priced in each path |
+| 6. Optimisation | Cheapest loan mix for each risk budget (CVaR95), solved as a linear program |
 
-## הממצאים העיקריים
+## Results
 
 ![history](figures/01_history.png)
 
-- **בוחרים קבועה רק אם היא כמעט זהה לאינפלציה הצפויה.** קבועה ב-r% מנצחת את הצמודה ב-0.2% רק אם האינפלציה הממוצעת תהיה מעל r פחות 0.1% בערך.
-  אם האינפלציה תהיה 2%, הריבית הקבועה צריכה להיות מתחת ל-2.19%.
+**Break-even.** A fixed loan at r% beats the 0.2% CPI-linked loan only if average inflation exceeds
+about r − 0.1%. At 2% inflation, a fixed rate must be below 2.19%.
 
-![threshold](figures/07_fixed_threshold.png)
-
-- **ARIMA ניצח את רשת הנוירונים.** במבחן על נתונים שהמודלים לא ראו, ARIMA היה הכי מדויק גם ל-12 חודשים וגם ל-36 חודשים. ה-LSTM היה אחרון ל-12 חודשים, כי כ-250 חודשים של נתונים הם מעט מדי ללמידה עמוקה.
+**Forecasting contest.** ARIMA had the lowest pinball loss at both 12 and 36 months. The Quantile LSTM
+ranked last at 12 months: about 250 training months are too few for deep learning to help.
 
 ![backtest](figures/04_backtest.png)
 
-- **התשובה תלויה בדרך שבה סופרים את העלות:**
-  - **אם ההכנסה עולה עם המחירים** (עלות ריאלית): הצמודה ב-0.2% היא הכי זולה בממוצע (75.5 אלף מול 79.2 אלף בפריים − 0.5) וגם בלי סיכון ריאלי. פריים − 0.5 זולה יותר רק ב-14% מהעתידים.
-  - **אם ההכנסה קבועה בשקלים** (עלות נומינלית): יש כאן פשרה. הצמודה זולה בכ-4.2 אלף ₪ בממוצע מקבועה ב-4%, אבל יקרה בכ-10.8 אלף ₪ ב-5% העתידים הגרועים. כל 10% שמעבירים מהצמודה לקבועה עולים כ-416 ₪ בממוצע וחוסכים כ-1,080 ₪ בתרחיש הגרוע.
+**Monte Carlo.** The answer depends on how the borrower counts the cost:
+- **Real cost** (income rises with prices): the CPI-linked track is cheapest on average (75.5k vs
+  79.2k ₪ for Prime − 0.5) and carries no real risk.
+- **Nominal cost** (income fixed in shekels): it is a trade-off. CPI-linked is about 4.2k ₪ cheaper
+  on average than fixed 4%, but about 10.8k ₪ worse in the worst 5% of futures.
+
+![threshold](figures/07_fixed_threshold.png)
+
+**Optimal mix.** In nominal terms, every efficient mix combines only CPI-linked and fixed. Prime was
+never chosen. Each 10% moved from linked to fixed costs about 416 ₪ on average and saves about
+1,080 ₪ in the worst case.
 
 ![mix](figures/08_mix.png)
 
-- **מסלולי הפריים אף פעם לא נבחרו לתמהיל הטוב ביותר** כשהייתה אפשרות לקבועה ב-4%.
-- **המספר הקריטי הוא 0.2% הריאלית של הצמודה.** אם הריבית הריאלית שלה עולה מעל כ-1.6%, היתרון שלה על פריים − 0.5 נעלם.
+**Limitations**
+- ARIMA's prediction intervals are too wide (its 80% interval contained the truth 95% of the time),
+  so the simulated risk is somewhat overstated.
+- Bank fees, early-repayment penalties and the 1-month CPI indexation lag are not modelled.
 
-**מגבלות:**
-- מרווחי הביטחון של ARIMA רחבים מדי (מרווח של 80% הכיל את האמת ב-95% מהמקרים), ולכן הסיכון מוצג קצת גבוה מהמציאות.
-- לא נלקחו בחשבון עמלות, קנסות על פירעון מוקדם, ופיגור של חודש בהצמדה למדד.
+> This is an analytical study, not financial advice.
 
-> זהו ניתוח לימודי, לא ייעוץ פיננסי.
+## Run it
 
-## הרצה
-
-- **ב-Colab:** לוחצים על הכפתור למעלה, וכל הנתונים נטענים מהריפו.
-- **מקומית:**
+- **Colab:** click the badge above. The notebook clones this repo and installs what it needs.
+- **Local:**
   ```
   pip install -r requirements.txt
   jupyter notebook notebooks/loan_inflation_analysis.ipynb
   ```
-- **עדכון נתונים:** מריצים `python -m src.data`, או משנים במחברת את `REFRESH_DATA = True`.
+- **Tests:** `pytest`
+- **Refresh data:** `python -m src.data`, or set `REFRESH_DATA = True` in the notebook.
 
-## מבנה
+## Structure
 
 ```
 data/        CPI + BoI rate (monthly CSV)
 src/         loans.py (cash flows, break-even) · models.py (ARIMA, GARCH, MS, VAR, rate rule)
              lstm.py (Quantile LSTM) · backtest.py · simulation.py (Monte Carlo) · optimize.py (mean-CVaR LP)
+tests/       unit tests for the loan engine and the optimiser
 results/     cached back-test (backtest.csv)
 figures/     charts used above
 notebooks/   the full analysis
