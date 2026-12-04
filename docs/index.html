@@ -189,7 +189,10 @@ const T = {
     loading: "טוען תרחישים…"
   }
 };
-let lang = "en", measure = "real", S = null;
+// language: ?lang=he in the link, otherwise Hebrew for Hebrew browsers, else English
+const qLang = new URLSearchParams(location.search).get("lang");
+let lang = qLang === "he" || qLang === "en" ? qLang : ((navigator.language || "").startsWith("he") ? "he" : "en");
+let measure = "real", S = null;
 const $ = id => document.getElementById(id);
 const fmt = x => Math.round(x).toLocaleString("en-US");
 const pct = (x, d = 1) => x.toFixed(d);
@@ -407,13 +410,14 @@ function applyLang() {
   render();
 }
 
-$("lang").onclick = () => { lang = lang === "en" ? "he" : "en"; applyLang(); };
+$("lang").onclick = () => { lang = lang === "en" ? "he" : "en";
+  history.replaceState(null, "", "?lang=" + lang); applyLang(); };
 $("measure").onclick = e => { const v = e.target.dataset.v; if (!v) return; measure = v;
   [...$("measure").children].forEach(b => b.classList.toggle("on", b.dataset.v === v)); render(); };
 document.querySelectorAll("#inputs input").forEach(i => i.addEventListener("input", render));
 window.addEventListener("resize", render);
 
-$("foot").textContent = T.en.loading;
+$("foot").textContent = T[lang].loading;
 fetch("scenarios.json").then(r => r.json()).then(d => {
   S = d; S.infl = decode(d.infl, 1000); S.boi = decode(d.boi, 100); applyLang();
 });

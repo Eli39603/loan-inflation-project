@@ -5,7 +5,7 @@
 > even half the time. In a rolling out-of-sample test (2015–2026), a simple **ARIMA beat a Quantile
 > LSTM** at forecasting Israeli inflation.
 
-### 🧮 [Try the interactive calculator](https://eli39603.github.io/loan-inflation-project/)
+### 🧮 [Try the interactive calculator](https://eli39603.github.io/loan-inflation-project/?lang=en)
 Enter your own amount, term and rates, and see how every track performs across 2,000 simulated futures.
 
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/Eli39603/loan-inflation-project/blob/main/notebooks/loan_inflation_analysis.ipynb)
