@@ -56,6 +56,7 @@
   .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-top: 6px; }
   footer { padding: 0 28px 28px; color: var(--muted); font-size: 12px; }
   footer a { color: var(--accent); }
+  [dir=rtl] input[type=number] { direction: ltr; text-align: right; }  /* keep "-0.5" readable */
   [dir=rtl] th, [dir=rtl] td { text-align: start; }
   [dir=rtl] th:first-child, [dir=rtl] td:first-child { text-align: right; }
 </style>
@@ -405,6 +406,7 @@ function drawPay(tracks, sims, n, names) {
 function applyLang() {
   document.documentElement.lang = lang; document.documentElement.dir = lang === "he" ? "rtl" : "ltr";
   document.querySelectorAll("[data-t]").forEach(e => e.textContent = tr(e.dataset.t));
+  document.title = lang === "he" ? "מחשבון תרחישים להלוואה – קבועה, צמודה או פריים" : "Loan Scenario Calculator – Fixed vs. CPI-linked vs. Prime";
   $("lang").textContent = lang === "en" ? "עברית" : "English";
   if (S) $("foot").innerHTML = tr("foot", { model: S.model, d: S.data_until });
   render();
