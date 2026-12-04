@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Loan Scenario Calculator – Fixed vs. CPI-linked vs. Prime</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #fff; --ink: #1d2433; --muted: #667085; --line: #e4e7ec;
+    --accent: #2f5bea; --prime: #3b6fb6; --linked: #c0392b; --fixed: #1e8e5a; --mix: #8e44ad;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #11151c; --card: #1a202b; --ink: #e6e9ef; --muted: #98a2b3; --line: #2b3342;
+            --prime: #6f9ee0; --linked: #e5675a; --fixed: #3fbf86; --mix: #b77ad6; --accent: #6b8cff; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+         background: var(--bg); color: var(--ink); }
+  header { padding: 22px 28px 8px; display: flex; gap: 16px; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; }
+  h1 { margin: 0; font-size: 22px; }
+  .sub { color: var(--muted); margin-top: 4px; max-width: 760px; }
+  .lang { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 8px;
+          padding: 6px 12px; cursor: pointer; font: inherit; }
+  main { display: grid; grid-template-columns: 330px 1fr; gap: 18px; padding: 12px 28px 28px; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; }
+  .card h2 { font-size: 15px; margin: 0 0 12px; }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
+  input[type=number] { width: 100%; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px;
+                       background: var(--bg); color: var(--ink); font: inherit; }
+  input[type=range] { width: 100%; }
+  .row { display: flex; gap: 10px; align-items: center; }
+  .row > * { flex: 1; }
+  .track { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 12px; }
+  .track-head { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+  .seg { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin-top: 4px; }
+  .seg button { flex: 1; border: 0; padding: 7px; background: var(--card); color: var(--ink); cursor: pointer; font: inherit; font-size: 13px; }
+  .seg button.on { background: var(--accent); color: #fff; }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .mixsum { font-size: 12px; margin-top: 6px; }
+  .bad { color: var(--linked); }
+  .results { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { padding: 8px 6px; border-bottom: 1px solid var(--line); text-align: end; white-space: nowrap; }
+  th:first-child, td:first-child { text-align: start; }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; }
+  td.best { font-weight: 700; }
+  .scroll { overflow-x: auto; }
+  .callout { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+  .kpi { background: var(--bg); border-radius: 10px; padding: 12px 14px; }
+  .kpi b { display: block; font-size: 20px; margin-top: 2px; }
+  .kpi span { font-size: 12px; color: var(--muted); }
+  svg { direction: ltr; }  /* keep chart geometry left-to-right in the Hebrew view */
+  svg text { fill: var(--muted); font-size: 11px; }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-top: 6px; }
+  footer { padding: 0 28px 28px; color: var(--muted); font-size: 12px; }
+  footer a { color: var(--accent); }
+  [dir=rtl] th, [dir=rtl] td { text-align: start; }
+  [dir=rtl] th:first-child, [dir=rtl] td:first-child { text-align: right; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1 data-t="title"></h1>
+    <div class="sub" data-t="subtitle"></div>
+  </div>
+  <button class="lang" id="lang">עברית</button>
+</header>
+
+<main>
+  <section class="card" id="inputs">
+    <h2 data-t="loan"></h2>
+    <label data-t="amount"></label>
+    <input type="number" id="amount" value="75000" min="1000" step="1000">
+    <label><span data-t="term"></span>: <b id="termLbl"></b></label>
+    <input type="range" id="term" min="12" max="120" step="1" value="84">
+
+    <label data-t="measure"></label>
+    <div class="seg" id="measure">
+      <button data-v="real" class="on" data-t="real"></button>
+      <button data-v="nominal" data-t="nominal"></button>
+    </div>
+    <div class="hint" id="measureHint"></div>
+
+    <div class="track">
+      <div class="track-head"><input type="checkbox" id="onPrime" checked><span class="dot" style="background:var(--prime)"></span><span data-t="prime"></span></div>
+      <label data-t="spread"></label>
+      <input type="number" id="spread" value="-0.5" step="0.05">
+      <div class="hint" id="primeHint"></div>
+    </div>
+    <div class="track">
+      <div class="track-head"><input type="checkbox" id="onLinked" checked><span class="dot" style="background:var(--linked)"></span><span data-t="linked"></span></div>
+      <label data-t="realRate"></label>
+      <input type="number" id="linkedRate" value="0.2" step="0.05">
+    </div>
+    <div class="track">
+      <div class="track-head"><input type="checkbox" id="onFixed" checked><span class="dot" style="background:var(--fixed)"></span><span data-t="fixed"></span></div>
+      <label data-t="fixedRate"></label>
+      <input type="number" id="fixedRate" value="4" step="0.05">
+    </div>
+    <div class="track">
+      <div class="track-head"><input type="checkbox" id="onMix"><span class="dot" style="background:var(--mix)"></span><span data-t="mix"></span></div>
+      <div class="row">
+        <div><label data-t="prime"></label><input type="number" id="wPrime" value="0" min="0" max="100" step="5"></div>
+        <div><label data-t="linkedShort"></label><input type="number" id="wLinked" value="50" min="0" max="100" step="5"></div>
+        <div><label data-t="fixedShort"></label><input type="number" id="wFixed" value="50" min="0" max="100" step="5"></div>
+      </div>
+      <div class="mixsum" id="mixSum"></div>
+    </div>
+  </section>
+
+  <section class="results">
+    <div class="card">
+      <h2 data-t="summary"></h2>
+      <div class="callout" id="kpis"></div>
+    </div>
+    <div class="card">
+      <h2 data-t="table"></h2>
+      <div class="scroll"><table id="tbl"></table></div>
+      <div class="hint" data-t="tableHint"></div>
+    </div>
+    <div class="card">
+      <h2 data-t="rangeChart"></h2>
+      <svg id="range" width="100%" height="200"></svg>
+      <div class="hint" data-t="rangeHint"></div>
+    </div>
+    <div class="card">
+      <h2 data-t="payChart"></h2>
+      <svg id="pay" width="100%" height="260"></svg>
+      <div class="legend" id="payLegend"></div>
+    </div>
+  </section>
+</main>
+
+<footer id="foot"></footer>
+
+<script>
+const T = {
+  en: {
+    title: "Loan Scenario Calculator",
+    subtitle: "Fixed vs. CPI-linked vs. Prime for an Israeli consumer loan. Every track is priced in 2,000 simulated futures of inflation and Bank of Israel rates.",
+    loan: "Loan", amount: "Amount (₪)", term: "Term", months: "months", years: "years",
+    measure: "Count the cost as", real: "Real (today's prices)", nominal: "Nominal (₪ paid)",
+    realHint: "For a borrower whose income rises with prices. A CPI-linked loan has no risk here.",
+    nominalHint: "For a borrower whose income is fixed in shekels. A fixed loan has no risk here.",
+    prime: "Prime", spread: "Spread over Prime (%)", primeHint: "Prime today: {p}% → loan rate {r}%",
+    linked: "Fixed, CPI-linked", linkedShort: "Linked", realRate: "Real interest rate (%)",
+    fixed: "Fixed, non-linked", fixedShort: "Fixed", fixedRate: "Interest rate (%)",
+    mix: "My mix (% of the loan)", mixOk: "Total: {s}%", mixBad: "Total is {s}%. It must be 100%.",
+    summary: "Bottom line", table: "Total cost of the loan",
+    tableHint: "Expected = average over all scenarios. Worst 5% = average cost in the 5% most expensive scenarios (CVaR95).",
+    rangeChart: "Range of total cost",
+    rangeHint: "Thin line: 90% of scenarios · thick bar: middle 50% · tick: median.",
+    payChart: "Monthly payment over time (median and 90% band)",
+    thTrack: "Track", thFirst: "1st payment", thExp: "Expected", thRange: "90% range", thWorst: "Worst 5%", thCheap: "Cheapest in",
+    kCheap: "Cheapest on average", kSafe: "Lowest worst case", kBE: "Fixed vs. CPI-linked break-even",
+    kBEtxt: "Fixed {f}% wins only if inflation averages above {b}% a year",
+    kInfl: "Simulated inflation over the term", kInflTxt: "median {m}% a year · 90%: {lo}% to {hi}%",
+    kFixMax: "Fixed rate that wins half the time", kFixMaxTxt: "vs. CPI-linked {r}%: below {x}%",
+    of: "of scenarios", month: "month",
+    foot: "Scenarios: {model} model of monthly CPI inflation (best in a 2015–2026 back-test) + a policy rule for the BoI rate, data up to {d}. Prime = BoI rate + 1.5%. Spitzer amortisation, fees and the 1-month indexation lag are ignored. This is an analytical tool, not financial advice. · <a href=\"https://github.com/Eli39603/loan-inflation-project\">Project on GitHub</a>",
+    loading: "Loading scenarios…"
+  },
+  he: {
+    title: "מחשבון תרחישים להלוואה",
+    subtitle: "קבועה, צמודה או פריים בהלוואה רגילה. כל מסלול מתומחר ב-2,000 עתידים אפשריים של אינפלציה וריבית בנק ישראל.",
+    loan: "ההלוואה", amount: "סכום (₪)", term: "תקופה", months: "חודשים", years: "שנים",
+    measure: "איך לספור את העלות", real: "ריאלית (במחירי היום)", nominal: "נומינלית (₪ ששולמו)",
+    realHint: "למי שההכנסה שלו עולה עם המחירים. כאן הלוואה צמודה היא בלי סיכון.",
+    nominalHint: "למי שההכנסה שלו קבועה בשקלים. כאן הלוואה קבועה היא בלי סיכון.",
+    prime: "פריים", spread: "מרווח מהפריים (%)", primeHint: "פריים היום: {p}% ← ריבית ההלוואה {r}%",
+    linked: "קבועה צמודה למדד", linkedShort: "צמודה", realRate: "ריבית ריאלית (%)",
+    fixed: "קבועה לא צמודה", fixedShort: "קבועה", fixedRate: "ריבית (%)",
+    mix: "התמהיל שלי (% מההלוואה)", mixOk: "סך הכול: {s}%", mixBad: "סך הכול {s}%. צריך להיות 100%.",
+    summary: "השורה התחתונה", table: "העלות הכוללת של ההלוואה",
+    tableHint: "צפוי = ממוצע על כל התרחישים. 5% הגרועים = העלות הממוצעת ב-5% התרחישים היקרים ביותר (CVaR95).",
+    rangeChart: "טווח העלות הכוללת",
+    rangeHint: "קו דק: 90% מהתרחישים · פס עבה: 50% האמצעיים · קו קצר: החציון.",
+    payChart: "ההחזר החודשי לאורך הזמן (חציון וטווח 90%)",
+    thTrack: "מסלול", thFirst: "החזר ראשון", thExp: "צפוי", thRange: "טווח 90%", thWorst: "5% הגרועים", thCheap: "הכי זול ב-",
+    kCheap: "הכי זול בממוצע", kSafe: "הכי טוב בתרחיש הגרוע", kBE: "נקודת האיזון: קבועה מול צמודה",
+    kBEtxt: "קבועה ב-{f}% מנצחת רק אם האינפלציה הממוצעת תהיה מעל {b}% בשנה",
+    kInfl: "האינפלציה בתרחישים לאורך התקופה", kInflTxt: "חציון {m}% בשנה · 90%: בין {lo}% ל-{hi}%",
+    kFixMax: "ריבית קבועה שמנצחת בחצי מהמקרים", kFixMaxTxt: "מול צמודה ב-{r}%: מתחת ל-{x}%",
+    of: "מהתרחישים", month: "חודש",
+    foot: "תרחישים: מודל {model} לאינפלציה החודשית (הטוב ביותר במבחן על 2015–2026), וכלל שקובע את ריבית בנק ישראל. נתונים עד {d}. פריים = ריבית בנק ישראל + 1.5%. שיטת שפיצר. לא נלקחו בחשבון עמלות ופיגור של חודש בהצמדה. זהו כלי ניתוח, לא ייעוץ פיננסי. · <a href=\"https://github.com/Eli39603/loan-inflation-project\">הפרויקט ב-GitHub</a>",
+    loading: "טוען תרחישים…"
+  }
+};
+let lang = "en", measure = "real", S = null;
+const $ = id => document.getElementById(id);
+const fmt = x => Math.round(x).toLocaleString("en-US");
+const pct = (x, d = 1) => x.toFixed(d);
+const tr = (k, v = {}) => T[lang][k].replace(/\{(\w+)\}/g, (_, n) => v[n]);
+
+function decode(b64, scale) {
+  const bin = atob(b64), u8 = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  const i16 = new Int16Array(u8.buffer), f = new Float64Array(i16.length);
+  for (let i = 0; i < i16.length; i++) f[i] = i16[i] / scale;
+  return f;
+}
+
+// ---------------------------------------------------------------- loan engine
+const annuity = (bal, i, n) => Math.abs(i) < 1e-12 ? bal / n : bal * i / (1 - Math.pow(1 + i, -n));
+
+function simulateTrack(kind, p) {
+  // returns {cost: Float64Array(P), pay: Float64Array(P*n) payments in the chosen measure}
+  const P = S.n_paths, H = S.horizon, n = p.n, L = p.L;
+  const cost = new Float64Array(P), pay = new Float64Array(P * n);
+  for (let k = 0; k < P; k++) {
+    let logc = 0, bal = L, tot = 0;
+    const fixedPay = kind === "fixed" ? annuity(L, p.fixed / 1200, n) : 0;
+    const realPay = kind === "linked" ? annuity(L, p.linked / 1200, n) : 0;
+    for (let t = 0; t < n; t++) {
+      logc += S.infl[k * H + t];
+      const ratio = Math.exp(logc / 100);
+      let m;
+      if (kind === "fixed") m = fixedPay;
+      else if (kind === "linked") m = realPay * ratio;
+      else {
+        const i = (S.boi[k * H + t] + S.prime_spread + p.spread) / 1200;
+        m = annuity(bal, i, n - t);
+        bal = bal * (1 + i) - m;
+      }
+      const v = measure === "real" ? m / ratio : m;
+      pay[k * n + t] = v; tot += v;
+    }
+    cost[k] = tot;
+  }
+  return { cost, pay };
+}
+
+const quant = (sorted, q) => { const i = (sorted.length - 1) * q, lo = Math.floor(i), hi = Math.ceil(i);
+  return sorted[lo] + (sorted[hi] - sorted[lo]) * (i - lo); };
+function stats(arr) {
+  const s = Float64Array.from(arr).sort(), n = s.length;
+  const mean = s.reduce((a, b) => a + b, 0) / n, q95 = quant(s, 0.95);
+  let w = 0, c = 0; for (const x of s) if (x >= q95) { w += x; c++; }
+  return { mean, p05: quant(s, .05), p25: quant(s, .25), p50: quant(s, .5), p75: quant(s, .75), p95: q95, cvar: w / c };
+}
+
+// deterministic break-even (constant inflation), real cost basis
+function realCostFixed(L, r, pi, n) { const p = annuity(L, r / 1200, n); let c = 0;
+  for (let t = 1; t <= n; t++) c += p / Math.pow(1 + pi / 100, t / 12); return c; }
+const realCostLinked = (L, rr, n) => annuity(L, rr / 1200, n) * n;
+function bisect(f, a, b) { let fa = f(a); for (let i = 0; i < 80; i++) { const m = (a + b) / 2, fm = f(m);
+  if ((fm > 0) === (fa > 0)) { a = m; fa = fm; } else b = m; } return (a + b) / 2; }
+
+// ---------------------------------------------------------------- UI
+const COL = { prime: "var(--prime)", linked: "var(--linked)", fixed: "var(--fixed)", mix: "var(--mix)" };
+
+function readInputs() {
+  return { L: Math.max(+$("amount").value || 0, 1), n: +$("term").value, spread: +$("spread").value,
+           linked: +$("linkedRate").value, fixed: +$("fixedRate").value };
+}
+
+function render() {
+  if (!S) return;
+  const p = readInputs();
+  $("termLbl").textContent = `${p.n} ${tr("months")} (${(p.n / 12).toFixed(1)} ${tr("years")})`;
+  $("measureHint").textContent = tr(measure === "real" ? "realHint" : "nominalHint");
+  $("primeHint").textContent = tr("primeHint", { p: pct(S.boi_today + S.prime_spread, 2), r: pct(S.boi_today + S.prime_spread + p.spread, 2) });
+
+  const tracks = [];
+  const names = { prime: `${tr("prime")} ${p.spread >= 0 ? "+" : "−"} ${Math.abs(p.spread)}`,
+                  linked: `${tr("linked")} ${p.linked}%`, fixed: `${tr("fixed")} ${p.fixed}%`, mix: tr("mix").split(" (")[0] };
+  const sims = {};
+  for (const k of ["prime", "linked", "fixed"]) sims[k] = simulateTrack(k, p);
+  if ($("onPrime").checked) tracks.push("prime");
+  if ($("onLinked").checked) tracks.push("linked");
+  if ($("onFixed").checked) tracks.push("fixed");
+
+  const w = { prime: +$("wPrime").value / 100, linked: +$("wLinked").value / 100, fixed: +$("wFixed").value / 100 };
+  const wsum = Math.round((w.prime + w.linked + w.fixed) * 100);
+  $("mixSum").textContent = tr(wsum === 100 ? "mixOk" : "mixBad", { s: wsum });
+  $("mixSum").className = "mixsum" + (wsum === 100 ? "" : " bad");
+  if ($("onMix").checked && wsum === 100) {
+    const P = S.n_paths, n = p.n, cost = new Float64Array(P), pay = new Float64Array(P * n);
+    for (const k of ["prime", "linked", "fixed"]) if (w[k] > 0) {
+      for (let i = 0; i < P; i++) cost[i] += w[k] * sims[k].cost[i];
+      for (let i = 0; i < P * n; i++) pay[i] += w[k] * sims[k].pay[i];
+    }
+    sims.mix = { cost, pay }; tracks.push("mix");
+  }
+
+  // probability of being cheapest (among single tracks shown)
+  const singles = tracks.filter(t => t !== "mix"), cheap = {};
+  singles.forEach(t => cheap[t] = 0);
+  for (let i = 0; i < S.n_paths; i++) {
+    let best = null, bv = Infinity;
+    for (const t of singles) if (sims[t].cost[i] < bv) { bv = sims[t].cost[i]; best = t; }
+    if (best) cheap[best]++;
+  }
+  const st = {}; tracks.forEach(t => st[t] = stats(sims[t].cost));
+  const first = { prime: annuity(p.L, (S.boi_today + S.prime_spread + p.spread) / 1200, p.n),
+                  linked: annuity(p.L, p.linked / 1200, p.n), fixed: annuity(p.L, p.fixed / 1200, p.n) };
+  first.mix = w.prime * first.prime + w.linked * first.linked + w.fixed * first.fixed;
+
+  // ---- table
+  const minMean = Math.min(...tracks.map(t => st[t].mean)), minCvar = Math.min(...tracks.map(t => st[t].cvar));
+  let h = `<tr><th>${tr("thTrack")}</th><th>${tr("thFirst")}</th><th>${tr("thExp")}</th><th>${tr("thRange")}</th><th>${tr("thWorst")}</th><th>${tr("thCheap")}</th></tr>`;
+  for (const t of tracks) {
+    const s = st[t];
+    h += `<tr><td><span class="dot" style="background:${COL[t]}"></span> ${names[t]}</td><td>${fmt(first[t])}</td>
+      <td class="${s.mean === minMean ? "best" : ""}">${fmt(s.mean)}</td><td>${fmt(s.p05)} – ${fmt(s.p95)}</td>
+      <td class="${s.cvar === minCvar ? "best" : ""}">${fmt(s.cvar)}</td>
+      <td>${t === "mix" ? "–" : pct(100 * cheap[t] / S.n_paths, 0) + "%"}</td></tr>`;
+  }
+  $("tbl").innerHTML = h;
+
+  // ---- KPIs
+  let k = "";
+  if (tracks.length) {
+    const bestMean = tracks.reduce((a, b) => st[a].mean <= st[b].mean ? a : b);
+    const bestSafe = tracks.reduce((a, b) => st[a].cvar <= st[b].cvar ? a : b);
+    k += `<div class="kpi"><span>${tr("kCheap")}</span><b style="color:${COL[bestMean]}">${names[bestMean]}</b><span>${fmt(st[bestMean].mean)} ₪</span></div>`;
+    k += `<div class="kpi"><span>${tr("kSafe")}</span><b style="color:${COL[bestSafe]}">${names[bestSafe]}</b><span>${fmt(st[bestSafe].cvar)} ₪</span></div>`;
+  }
+  const target = realCostLinked(p.L, p.linked, p.n);
+  const be = bisect(pi => realCostFixed(p.L, p.fixed, pi, p.n) - target, -10, 50);
+  k += `<div class="kpi"><span>${tr("kBE")}</span><b>${pct(be, 2)}%</b><span>${tr("kBEtxt", { f: p.fixed, b: pct(be, 2) })}</span></div>`;
+  // inflation over the term + fixed rate that wins 50% vs linked (real cost)
+  const H = S.horizon, ann = new Float64Array(S.n_paths);
+  for (let i = 0; i < S.n_paths; i++) { let c = 0; for (let t = 0; t < p.n; t++) c += S.infl[i * H + t];
+    ann[i] = 100 * (Math.exp(c / 100 * 12 / p.n) - 1); }
+  const sa = Float64Array.from(ann).sort();
+  k += `<div class="kpi"><span>${tr("kInfl")}</span><b>${pct(quant(sa, .5), 2)}%</b><span>${tr("kInflTxt", { m: pct(quant(sa, .5), 2), lo: pct(quant(sa, .05), 1), hi: pct(quant(sa, .95), 1) })}</span></div>`;
+  // real cost of a fixed loan = payment x sum of deflators -> precompute the sums once
+  const linkedReal = realCostLinked(p.L, p.linked, p.n), defl = new Float64Array(S.n_paths);
+  for (let i = 0; i < S.n_paths; i++) { let lc = 0, d = 0;
+    for (let t = 0; t < p.n; t++) { lc += S.infl[i * H + t]; d += Math.exp(-lc / 100); } defl[i] = d; }
+  const shareWins = r => { const pm = annuity(p.L, r / 1200, p.n); let wins = 0;
+    for (let i = 0; i < S.n_paths; i++) if (pm * defl[i] < linkedReal) wins++; return wins / S.n_paths - 0.5; };
+  const r50 = bisect(r => -shareWins(r), -2, 15);
+  k += `<div class="kpi"><span>${tr("kFixMax")}</span><b>${pct(r50, 2)}%</b><span>${tr("kFixMaxTxt", { r: p.linked, x: pct(r50, 2) })}</span></div>`;
+  $("kpis").innerHTML = k;
+
+  drawRange(tracks, st, names);
+  drawPay(tracks, sims, p.n, names);
+}
+
+function axisTicks(lo, hi, count) {
+  const step0 = (hi - lo) / count, mag = Math.pow(10, Math.floor(Math.log10(step0)));
+  const step = [1, 2, 2.5, 5, 10].map(m => m * mag).find(s => s >= step0);
+  const out = []; for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) out.push(v); return out;
+}
+
+function drawRange(tracks, st, names) {
+  const svg = $("range"), W = svg.clientWidth || 700, rowH = 34, top = 10, left = 175, right = 20;
+  const H = top + rowH * tracks.length + 30; svg.setAttribute("height", H);
+  if (!tracks.length) { svg.innerHTML = ""; return; }
+  const lo = Math.min(...tracks.map(t => st[t].p05)), hi = Math.max(...tracks.map(t => st[t].p95));
+  const pad = (hi - lo) * 0.05 || 1, x0 = lo - pad, x1 = hi + pad;
+  const X = v => left + (v - x0) / (x1 - x0) * (W - left - right);
+  let g = "";
+  for (const v of axisTicks(x0, x1, 6)) g += `<line x1="${X(v)}" x2="${X(v)}" y1="${top}" y2="${H - 24}" stroke="var(--line)"/><text x="${X(v)}" y="${H - 8}" text-anchor="middle">${fmt(v)}</text>`;
+  tracks.forEach((t, i) => {
+    const y = top + rowH * i + rowH / 2, s = st[t], c = COL[t];
+    // Hebrew labels: rtl text whose start (right edge) sits next to the bars
+    const anchor = lang === "he" ? `text-anchor="start" direction="rtl"` : `text-anchor="end"`;
+    g += `<text x="${left - 8}" y="${y + 4}" ${anchor} style="fill:var(--ink)">${names[t]}</text>
+      <line x1="${X(s.p05)}" x2="${X(s.p95)}" y1="${y}" y2="${y}" stroke="${c}" stroke-width="2"/>
+      <rect x="${X(s.p25)}" y="${y - 8}" width="${Math.max(X(s.p75) - X(s.p25), 2)}" height="16" rx="3" fill="${c}" opacity="0.85"/>
+      <line x1="${X(s.p50)}" x2="${X(s.p50)}" y1="${y - 11}" y2="${y + 11}" stroke="var(--ink)" stroke-width="2"/>`;
+  });
+  svg.innerHTML = g;
+}
+
+function drawPay(tracks, sims, n, names) {
+  const svg = $("pay"), W = svg.clientWidth || 700, H = 260, l = 60, r = 16, t = 10, b = 30;
+  if (!tracks.length) { svg.innerHTML = ""; $("payLegend").innerHTML = ""; return; }
+  const P = S.n_paths, bands = {};
+  let lo = Infinity, hi = -Infinity;
+  for (const k of tracks) {
+    const q05 = [], q50 = [], q95 = [], col = new Float64Array(P);
+    for (let m = 0; m < n; m++) {
+      for (let i = 0; i < P; i++) col[i] = sims[k].pay[i * n + m];
+      const s = Float64Array.from(col).sort();
+      q05.push(quant(s, .05)); q50.push(quant(s, .5)); q95.push(quant(s, .95));
+    }
+    bands[k] = { q05, q50, q95 }; lo = Math.min(lo, ...q05); hi = Math.max(hi, ...q95);
+  }
+  const pad = (hi - lo) * 0.08 || 1; lo -= pad; hi += pad;
+  const X = m => l + m / (n - 1) * (W - l - r), Y = v => t + (hi - v) / (hi - lo) * (H - t - b);
+  let g = "";
+  for (const v of axisTicks(lo, hi, 5)) g += `<line x1="${l}" x2="${W - r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${l - 6}" y="${Y(v) + 4}" text-anchor="end">${fmt(v)}</text>`;
+  for (const m of axisTicks(1, n, 6)) g += `<text x="${X(m - 1)}" y="${H - 10}" text-anchor="middle">${m}</text>`;
+  for (const k of tracks) {
+    const B = bands[k];
+    const area = B.q95.map((v, m) => `${X(m)},${Y(v)}`).join(" ") + " " + B.q05.map((v, m) => `${X(m)},${Y(v)}`).reverse().join(" ");
+    g += `<polygon points="${area}" fill="${COL[k]}" opacity="0.13"/>`;
+    g += `<polyline points="${B.q50.map((v, m) => `${X(m)},${Y(v)}`).join(" ")}" fill="none" stroke="${COL[k]}" stroke-width="2"/>`;
+  }
+  svg.innerHTML = g;
+  $("payLegend").innerHTML = tracks.map(k => `<span><span class="dot" style="background:${COL[k]}"></span> ${names[k]}</span>`).join("") +
+    `<span>· x: ${tr("month")} · ₪ ${measure === "real" ? "(" + tr("real") + ")" : ""}</span>`;
+}
+
+function applyLang() {
+  document.documentElement.lang = lang; document.documentElement.dir = lang === "he" ? "rtl" : "ltr";
+  document.querySelectorAll("[data-t]").forEach(e => e.textContent = tr(e.dataset.t));
+  $("lang").textContent = lang === "en" ? "עברית" : "English";
+  if (S) $("foot").innerHTML = tr("foot", { model: S.model, d: S.data_until });
+  render();
+}
+
+$("lang").onclick = () => { lang = lang === "en" ? "he" : "en"; applyLang(); };
+$("measure").onclick = e => { const v = e.target.dataset.v; if (!v) return; measure = v;
+  [...$("measure").children].forEach(b => b.classList.toggle("on", b.dataset.v === v)); render(); };
+document.querySelectorAll("#inputs input").forEach(i => i.addEventListener("input", render));
+window.addEventListener("resize", render);
+
+$("foot").textContent = T.en.loading;
+fetch("scenarios.json").then(r => r.json()).then(d => {
+  S = d; S.infl = decode(d.infl, 1000); S.boi = decode(d.boi, 100); applyLang();
+});
+applyLang();
+</script>
+</body>
+</html>

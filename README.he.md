@@ -1,5 +1,8 @@
 # הלוואה קבועה, צמודה או פריים: מה זול יותר?
 
+### 🧮 [למחשבון האינטראקטיבי](https://eli39603.github.io/loan-inflation-project/)
+מכניסים סכום, תקופה וריביות, ורואים איך כל מסלול מתנהג ב-2,000 עתידים אפשריים.
+
 [English version](README.md) · [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/Eli39603/loan-inflation-project/blob/main/notebooks/loan_inflation_analysis.ipynb)
 
 ## השאלה
