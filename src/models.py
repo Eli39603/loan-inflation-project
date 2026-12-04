@@ -18,8 +18,22 @@ import warnings
 
 import numpy as np
 import pandas as pd
+# imported eagerly: statsmodels installs its own "always" warning filters on first import,
+# which would override _quiet if the import happened inside a fit
+from arch import arch_model
+from statsmodels.tsa.api import VAR
+from statsmodels.tsa.regime_switching.markov_autoregression import MarkovAutoregression
+from statsmodels.tsa.statespace.sarimax import SARIMAX
 
-warnings.filterwarnings("ignore")
+
+def _quiet(fn):
+    """Run a fit/simulate call without statsmodels/arch optimiser warnings.
+    (statsmodels sets its own 'always' filters on import, so a module-level filter is not enough.)"""
+    def wrapper(*args, **kwargs):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            return fn(*args, **kwargs)
+    return wrapper
 
 
 # --------------------------------------------------------------------------- seasonality
@@ -41,11 +55,13 @@ class Seasonal:
 class BaseModel:
     name = "base"
 
+    @_quiet
     def fit(self, train_df):
         self.seas = Seasonal().fit(train_df)
         self._fit(self.seas.remove(train_df), train_df)
         return self
 
+    @_quiet
     def simulate(self, hist_df, n_paths, horizon, rng):
         y = self.seas.remove(hist_df)
         sims = self._simulate(y, hist_df, n_paths, horizon, rng)
@@ -73,7 +89,6 @@ class ARMAModel(BaseModel):
         self.order = order
 
     def _fit(self, y, df):
-        from statsmodels.tsa.statespace.sarimax import SARIMAX
         if self.order is None:  # pick (p, q) by AIC at the first fit, keep it afterwards
             best = None
             for p in range(3):
@@ -110,7 +125,6 @@ class GARCHModel(BaseModel):
     SCALE = 10.0  # arch prefers data with variance ~1
 
     def _spec(self, y):
-        from arch import arch_model
         return arch_model(y.values * self.SCALE, mean="AR", lags=1, vol="GARCH",
                           p=1, q=1, dist="t", rescale=False)
 
@@ -132,7 +146,6 @@ class RegimeSwitchingModel(BaseModel):
     name = "Regime-Switching"
 
     def _mod(self, y):
-        from statsmodels.tsa.regime_switching.markov_autoregression import MarkovAutoregression
         return MarkovAutoregression(y.values, k_regimes=2, order=1,
                                     switching_ar=False, switching_variance=True)
 
@@ -148,6 +161,7 @@ class RegimeSwitchingModel(BaseModel):
         self.sigma = np.sqrt([p["sigma2[0]"], p["sigma2[1]"]])
         self.phi = p["ar.L1"]
 
+    @_quiet
     def regime_probs(self, y):
         """Smoothed probability of each regime over the sample."""
         return self._mod(y).smooth(self.params).smoothed_marginal_probabilities
@@ -173,7 +187,6 @@ class VARModel(BaseModel):
     name = "VAR (infl + rate)"
 
     def _fit(self, y, df):
-        from statsmodels.tsa.api import VAR
         X = pd.concat([y, df["boi_rate"].diff()], axis=1).dropna().values
         res = VAR(X).fit(maxlags=6, ic="aic")
         self.p = max(res.k_ar, 1)
